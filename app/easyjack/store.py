@@ -14,6 +14,8 @@ first_seen = {}   # hash -> epoch
 files = {}        # hash -> {"kind": "series"|"movie", "map": {"S01E07"|"movie": filename}, "ts": epoch}
 scrape = {}       # hash -> [expires, seeders|None, leechers|None]
 trims = {}        # hash -> trimmer decision
+drops = {}        # hash -> {"app", "ts", "n": times dropped by the speed check, "lifted"}
+adopted = {}      # hash -> import asked for a download Sonarr/Radarr lost sight of
 
 
 def load():
@@ -30,6 +32,10 @@ def load():
         files.update(d.get("files", {}))
         scrape.update(d.get("scrape", {}))
         trims.update(d.get("trims", {}))
+        adopted.update(d.get("adopted", {}))
+        drops.update(d.get("drops") or {
+            h: {"app": "Radarr" if (files.get(h) or {}).get("kind") == "movie" else "Sonarr", "ts": v["ts"], "n": 1}
+            for h, v in trims.items() if v.get("action", "").startswith("scartato")})
     log("stato caricato: %d torrent noti, %d mappe file, %d conteggi tracker"
         % (len(first_seen), len(files), len(scrape)))
 
@@ -51,7 +57,12 @@ def save(force=False):
             trims.pop(h, None)
         for h in [h for h, v in first_seen.items() if now - v > 180 * 86400]:
             first_seen.pop(h, None)
-        data = {"first_seen": first_seen, "files": files, "scrape": scrape, "trims": trims}
+        for h in [h for h, v in drops.items() if now - v.get("ts", 0) > 180 * 86400]:
+            drops.pop(h, None)
+        for h in [h for h, v in adopted.items() if now - v.get("ts", 0) > 30 * 86400]:
+            adopted.pop(h, None)
+        data = {"first_seen": first_seen, "files": files, "scrape": scrape, "trims": trims, "drops": drops,
+                "adopted": adopted}
         _dirty[0] = False
         try:
             os.makedirs(os.path.dirname(config.STATE_FILE) or ".", exist_ok=True)

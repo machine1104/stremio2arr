@@ -6,11 +6,11 @@ When Sonarr/Radarr add one of those torrents to qBittorrent, every other video f
 'do not download'. For a multi-episode release (season search) only the episodes Sonarr still needs
 are kept (missing, or better than the file on disk); when those are imported, the queue entries of
 the skipped ones are removed, otherwise the download would wait for them forever.
-Torrents from other indexers are never touched."""
+Torrents from other indexers are never trimmed."""
 import re
 import time
 
-from . import config, history, speedcheck, store
+from . import config, history, orphans, speedcheck, store
 from .clients import qbit, radarr, sonarr
 from .util import basename, ep_key, event, log
 
@@ -89,7 +89,7 @@ def _wanted_episodes(recs):
     return want, True, why
 
 
-def _record(h, name, action, **extra):
+def _save(h, name, action, **extra):
     d = dict(action=action, name=name, ts=time.time(), **extra)
     with store._lock:
         store.trims[h] = d
@@ -97,9 +97,12 @@ def _record(h, name, action, **extra):
     return d
 
 
-def _trim(app, t, recs, info):
+def _trim(app, t, recs, info, again=False):
     h, name = t["hash"].lower(), t["name"]
-    if t["progress"] > config.TRIM_MAX_PROGRESS:
+
+    def _record(h, name, action, **extra):
+        return _save(h, name, action, added=t.get("added_on"), eps=_episodes(recs), **extra)
+    if not again and t["progress"] > config.TRIM_MAX_PROGRESS:
         return _record(h, name, "troppo avanti")
     files = qbit("torrents/files?hash=" + h)
     if sum(1 for f in files if VIDEO.search(f["name"])) < 2:
@@ -123,6 +126,8 @@ def _trim(app, t, recs, info):
         name, len(keep), len(skip), " | episodi: " + ", ".join("%s=%s" % kv for kv in sorted(why.items())) if why else "",
         " | DRY_RUN" if config.TRIM_DRY_RUN else ""))
     if not config.TRIM_DRY_RUN:
+        if again:
+            qbit("torrents/filePrio", {"hash": h, "id": "|".join(map(str, keep)), "priority": 1})
         qbit("torrents/filePrio", {"hash": h, "id": "|".join(map(str, skip)), "priority": 0})
     event("trimmer", what=name, kept=len(keep), skipped=len(skip), multi=multi)
     return _record(h, name, "trimmed", multi=multi, want=sorted(want), skipped=len(skip))
@@ -153,13 +158,52 @@ def _cleanup(app, t, recs, st):
     return True
 
 
+def _episodes(recs):
+    return sorted({ep_key(r["episode"]["seasonNumber"], r["episode"]["episodeNumber"])
+                   for r in recs if r.get("episode")}) or ["movie"]
+
+
+_next_chances = [0.0]
+
+
+def _handle(app, t, recs, orphan, online):
+    h = t["hash"].lower()
+    ours = config.INDEXER_MATCH in (recs[0].get("indexer") or "").lower()
+    if not recs[0].get("indexer") or not (ours or config.SPEED_ALL_INDEXERS):
+        return
+    if orphan and orphans.redundant(app, t, recs):
+        return
+    if config.SPEED_CHECK and online and speedcheck.check(app, t, recs, orphan=orphan):
+        return
+    if ours and config.TRIMMER and h in store.files:
+        st = store.trims.get(h)
+        # a decision belongs to one download: the same torrent may come back for another episode
+        if st and st.get("added") != t.get("added_on"):
+            st = None
+        more = st and st.get("action") == "trimmed" and not set(_episodes(recs)) <= set(st.get("eps") or _episodes(recs))
+        if st is None or more:
+            if t["state"] not in ("metaDL", "forcedMetaDL") and t.get("size"):
+                _trim(app, t, recs, store.files[h], again=bool(more))
+        elif config.TRIM_CLEANUP and not orphan and st.get("action") == "trimmed" and st.get("multi") \
+                and not st.get("cleaned") and _cleanup(app, t, recs, st):
+            st["cleaned"] = time.time()
+            store.touch()
+    if orphan:
+        orphans.adopt(app, t, recs, lambda n: VIDEO.search(n) and not SAMPLE.search(n))
+
+
 def cycle():
     live = set()
+    online = speedcheck.online()
+    if not online:
+        speedcheck.reset()
     for app, cat, inc in ((sonarr, config.SONARR_CATEGORY, "includeEpisode=true"),
                           (radarr, config.RADARR_CATEGORY, "includeMovie=true")):
         if not app.enabled or not cat:
             continue
-        torrents = [t for t in qbit("torrents/info?category=" + cat) if t["hash"].lower() in store.files]
+        if time.time() > _next_chances[0]:
+            speedcheck.second_chances(app)
+        torrents = qbit("torrents/info?category=" + cat)
         live.update(t["hash"].lower() for t in torrents)
         if not torrents:
             continue
@@ -168,37 +212,25 @@ def cycle():
             if r.get("downloadId"):
                 by_hash.setdefault(r["downloadId"].lower(), []).append(r)
         for t in torrents:
-            h = t["hash"].lower()
-            recs = by_hash.get(h)
-            if not recs or config.INDEXER_MATCH not in (recs[0].get("indexer") or "").lower():
-                continue
             try:
-                if config.SPEED_CHECK and speedcheck.check(app, t, recs):
-                    continue
+                recs, orphan = by_hash.get(t["hash"].lower()), False
+                if not recs:
+                    recs, orphan = orphans.records(app, t), True
+                if recs:
+                    _handle(app, t, recs, orphan, online)
             except Exception as e:
-                log("controllo velocita [%s] errore: %r" % (t["name"], e))
-            if not config.TRIMMER:
-                continue
-            st = store.trims.get(h)
-            try:
-                if st is None:
-                    if t["state"] in ("metaDL", "forcedMetaDL") or not t.get("size"):
-                        continue   # file list not known yet
-                    _trim(app, t, recs, store.files[h])
-                elif config.TRIM_CLEANUP and st.get("action") == "trimmed" and st.get("multi") \
-                        and not st.get("cleaned") and _cleanup(app, t, recs, st):
-                    st["cleaned"] = time.time()
-                    store.touch()
-            except Exception as e:
-                log("trimmer [%s] errore: %r" % (t["name"], e))
+                log("download [%s] errore: %r" % (t["name"], e))
+    if time.time() > _next_chances[0]:
+        _next_chances[0] = time.time() + 3600
     speedcheck.forget_missing(live)
+    orphans.forget_missing(live)
 
 
 def loop():
-    log("trimmer=%s controllo velocita=%s (metadati %g min, prova %g min, min %g KB/s, max %g h) | qBittorrent=%s"
+    log("trimmer=%s controllo velocita=%s (metadati %g min, prova %g min, min %g KB/s, max %g h, blocco %g min, tutti gli indexer=%s) | qBittorrent=%s"
         " | categorie %s/%s | ogni %ds%s" % (
         config.TRIMMER, config.SPEED_CHECK, config.SPEED_META_MIN, config.SPEED_GRACE_MIN, config.SPEED_MIN_KBS,
-        config.SPEED_MAX_ETA_H, config.QBIT_URL, config.SONARR_CATEGORY, config.RADARR_CATEGORY, config.TRIM_INTERVAL,
+        config.SPEED_MAX_ETA_H, config.SPEED_STALL_MIN, config.SPEED_ALL_INDEXERS, config.QBIT_URL, config.SONARR_CATEGORY, config.RADARR_CATEGORY, config.TRIM_INTERVAL,
         " | DRY_RUN" if config.TRIM_DRY_RUN else ""))
     while True:
         try:

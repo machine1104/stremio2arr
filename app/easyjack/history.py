@@ -21,7 +21,7 @@ _cache = {}      # app name -> (expires, failed {hash: epoch}, present {(hash, k
 _local = {}      # hash -> epoch: dropped by us just now, maybe not in the history yet
 
 
-def _epoch(s):
+def epoch(s):
     try:
         return datetime.datetime.strptime(s[:19], "%Y-%m-%dT%H:%M:%S").replace(
             tzinfo=datetime.timezone.utc).timestamp()
@@ -35,7 +35,7 @@ def parse(failed_recs, imported_recs):
     for r in failed_recs:
         h = (r.get("downloadId") or "").lower()
         if h:
-            failed[h] = max(failed.get(h, 0), _epoch(r.get("date")))
+            failed[h] = max(failed.get(h, 0), epoch(r.get("date")))
     for r in imported_recs:
         h, fid = (r.get("downloadId") or "").lower(), str((r.get("data") or {}).get("fileId") or "")
         e, m = r.get("episode"), r.get("movie")

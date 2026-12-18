@@ -112,6 +112,8 @@ EXCLUDE_PRESENT = _bool("EXCLUDE_PRESENT", True)
 
 # --- speed check: a torrent from EasyJack that does not start or crawls is dropped (blocklist + new search)
 SPEED_CHECK = _bool("SPEED_CHECK", True)
+SPEED_ALL_INDEXERS = _bool("SPEED_ALL_INDEXERS", False)  # also check the grabs of the other indexers
+SPEED_STALL_MIN = _float("SPEED_STALL_MIN", 30)     # minutes without progress, at any point
 SPEED_META_MIN = _float("SPEED_META_MIN", 5)        # minutes allowed to get the metadata
 SPEED_GRACE_MIN = _float("SPEED_GRACE_MIN", 10)     # trial length once downloading
 SPEED_MIN_KBS = _float("SPEED_MIN_KBS", 500)        # below this average speed ...
