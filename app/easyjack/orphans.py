@@ -11,7 +11,7 @@ from . import config, history, store
 from .clients import qbit
 from .util import ep_key, event, log
 
-GRACE = 180          # seconds given to the queue to show a new download
+GRACE = 90          # seconds given to the queue to show a new download
 _hist = {}           # (app, hash) -> (expires, records)
 
 
