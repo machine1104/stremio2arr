@@ -36,7 +36,9 @@ class Handle(unittest.TestCase):
         for d in (store.files, store.trims, store.adopted, store.drops, orphans._hist, history._cache,
                   history._local, speedcheck._samples):
             d.clear()
-        self.app_calls, self.q_calls, self.file_date = [], [], 0
+        self.app_calls, self.q_calls, self.file_date, self.commands = [], [], 0, []
+        orphans._asked.clear()
+        orphans._restarted.clear()
         self.hash = h(5)
         self.now = time.time()
         self.t = {"hash": self.hash, "name": "Pack", "state": "downloading", "progress": 0.0, "size": 2 << 30,
@@ -56,6 +58,8 @@ class Handle(unittest.TestCase):
                 if method != "GET":
                     test.app_calls.append((path, body))
                     return {}
+                if path == "command":
+                    return test.commands
                 if path.startswith("queue"):
                     return {"records": []}
                 if path.startswith("history"):
@@ -100,6 +104,16 @@ class Handle(unittest.TestCase):
         trimmer.cycle()
         self.assertEqual(self.q_calls[-1], ("torrents/delete", {"hashes": self.hash, "deleteFiles": "true"}))
         self.assertEqual(sum(1 for c in self.app_calls if c[0] == "command"), 1)
+
+    def test_restart_once_and_only_when_idle(self):
+        with mock.patch.object(config, "ARR_RESTART", True):
+            self.commands = [{"status": "completed"}, {"status": "started"}]
+            trimmer.cycle()
+            self.assertEqual(self.app_calls, [])
+            self.commands = [{"status": "completed"}]
+            trimmer.cycle()
+            trimmer.cycle()
+        self.assertEqual(self.app_calls, [("system/restart", {})])
 
     def test_stuck_orphan_is_dropped_and_marked_failed(self):
         speedcheck._samples[self.hash] = ("data", self.now - 2000, 0, self.now - 2000, 0)

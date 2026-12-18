@@ -4,6 +4,8 @@ Once a torrent has been imported, Sonarr considers its hash done: if it grabs th
 (another episode of the same pack, for instance) the new download never shows up in its queue, is never
 imported and never fails. We recognise it from the history (a grab newer than the last import, nothing in
 the queue), hand its records to the trimmer and the speed check, and ask for the import when it is done.
+The state lives in Sonarr's memory: with ARR_RESTART=1 we restart it when it is idle, after which the
+download is back in its queue and everything goes the normal way; asking for the import is the fallback.
 Torrents added by hand have no grab in the history and are never touched."""
 import time
 
@@ -12,6 +14,9 @@ from .clients import qbit
 from .util import ep_key, event, log
 
 GRACE = 90          # seconds given to the queue to show a new download
+RESTART_EVERY = 600  # at most one restart per app in this time
+_restarted = {}      # app -> epoch of the last restart
+_asked = set()       # (app, hash, added_on) already restarted for: once is enough
 _hist = {}           # (app, hash) -> (expires, records)
 
 
@@ -44,6 +49,21 @@ def records(app, t):
         d = app("history?pageSize=500&sortKey=date&sortDirection=descending&downloadId=%s&%s" % (t["hash"].upper(), inc))
         c = _hist[k] = (time.time() + 60, d["records"])
     return find(c[1], t.get("added_on"))
+
+
+def restart(app, t):
+    """Restart Sonarr/Radarr so that they see this download again. True when it was asked."""
+    k, now = (app.name, t["hash"].lower(), t.get("added_on")), time.time()
+    if not config.ARR_RESTART or config.TRIM_DRY_RUN or k in _asked or now - _restarted.get(app.name, 0) < RESTART_EVERY:
+        return False
+    if any(c.get("status") in ("queued", "started") for c in app("command")):
+        return False                                   # searching, importing...: try again at the next cycle
+    _asked.add(k)
+    _restarted[app.name] = now
+    log("orfano [%s] %s non lo mostra in coda: lo riavvio" % (t["name"], app.name))
+    app("system/restart", "POST", {})
+    event("riavvio " + app.name, what=t["name"])
+    return True
 
 
 def _key(r):

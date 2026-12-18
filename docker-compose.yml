@@ -3,6 +3,7 @@ services:
     image: python:3.12-alpine
     container_name: easyjack-torznab
     restart: unless-stopped
+    stop_grace_period: 45s
     command: ["python", "-u", "/app/main.py"]
     volumes:
       - ./app:/app:ro

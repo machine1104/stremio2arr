@@ -171,7 +171,7 @@ def _handle(app, t, recs, orphan, online):
     ours = config.INDEXER_MATCH in (recs[0].get("indexer") or "").lower()
     if not recs[0].get("indexer") or not (ours or config.SPEED_ALL_INDEXERS):
         return
-    if orphan and orphans.redundant(app, t, recs):
+    if orphan and (orphans.redundant(app, t, recs) or orphans.restart(app, t)):
         return
     if config.SPEED_CHECK and online and speedcheck.check(app, t, recs, orphan=orphan):
         return

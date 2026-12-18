@@ -112,6 +112,9 @@ EXCLUDE_PRESENT = _bool("EXCLUDE_PRESENT", True)
 
 # --- speed check: a torrent from EasyJack that does not start or crawls is dropped (blocklist + new search)
 SPEED_CHECK = _bool("SPEED_CHECK", True)
+# Sonarr/Radarr keep "already imported" in memory for a torrent until they restart, and ignore a new download
+# of it. 1 = restart them (only when idle) to get the download back in their queue.
+ARR_RESTART = _bool("ARR_RESTART", False)
 SPEED_ALL_INDEXERS = _bool("SPEED_ALL_INDEXERS", False)  # also check the grabs of the other indexers
 SPEED_STALL_MIN = _float("SPEED_STALL_MIN", 30)     # minutes without progress, at any point
 SPEED_META_MIN = _float("SPEED_META_MIN", 5)        # minutes allowed to get the metadata

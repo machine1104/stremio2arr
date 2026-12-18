@@ -78,6 +78,7 @@ Consigliato in qBittorrent: *Opzioni → Download → "Mantieni i file non selez
 | `SPEED_META_MIN` / `SPEED_GRACE_MIN` | `5` / `10` | minuti concessi per i metadati / durata della prova di velocità |
 | `SPEED_MIN_KBS` / `SPEED_MAX_ETA_H` | `500` / `3` | scartato se sotto questa velocità media **e** con più di queste ore stimate |
 | `SPEED_STALL_MIN` | `30` | minuti senza progressi, a qualsiasi punto, prima di scartare |
+| `ARR_RESTART` | `0` | `1` = riavvia Sonarr/Radarr (solo se inattivi, al massimo ogni 10 minuti) quando non mostrano in coda un nuovo download di un torrent già importato: lo stato resta nella loro memoria fino al riavvio |
 | `SPEED_ALL_INDEXERS` | `0` | `1` = controlla anche i download degli altri indexer |
 | `SPEED_MAX_PROGRESS` | `0.5` | mai scartato oltre questa frazione scaricata |
 

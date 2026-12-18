@@ -1,6 +1,8 @@
 """HTTP server: Torznab API (/api), /health, /status (HTML) and /status.json."""
 import html
 import json
+import signal
+import threading
 import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -90,5 +92,16 @@ class Handler(BaseHTTPRequestHandler):
         return self.reply(200, torznab.error(202, "No such function"))
 
 
+class Server(ThreadingHTTPServer):
+    daemon_threads = False        # on shutdown finish the searches in progress
+    block_on_close = True
+
+
 def serve():
-    ThreadingHTTPServer(("0.0.0.0", config.PORT), Handler).serve_forever()
+    """Serve until SIGTERM (docker stop/restart), then answer the open requests before leaving."""
+    srv = Server(("0.0.0.0", config.PORT), Handler)
+    if threading.current_thread() is threading.main_thread():
+        signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=srv.shutdown).start())
+    srv.serve_forever()
+    log("chiusura: completo le richieste in corso")
+    srv.server_close()
