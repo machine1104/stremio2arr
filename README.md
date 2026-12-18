@@ -14,6 +14,7 @@ Solo libreria standard di Python, nessuna dipendenza.
 - **Stagione intera:** Easy Streams risponde per episodio, quindi vengono interrogati tutti gli episodi in parallelo (con cache). Un torrent che compare in più episodi è un pack, mostrato una volta con l'intervallo reale (`S01E07-E08`, non sempre `E01-E10`).
 - **Solo torrent che partono:** seeders e peers reali chiesti ai tracker (scrape UDP BEP 15 e HTTP) — i tracker del torrent più una lista di tracker pubblici veloci, in parallelo, con un tempo massimo per ricerca. I torrent senza seed (o per cui nessun tracker risponde) vengono scartati, gli altri ordinati dal più seminato.
 - **Partenza veloce:** ogni magnet contiene i tracker del torrent più i tracker pubblici veloci.
+- **Niente doppioni:** usando lo storico di Sonarr/Radarr non vengono riproposti, riconosciuti per info hash e non per titolo, i torrent già falliti di recente (da qualunque indexer) e quelli da cui arriva il file già su disco.
 - **Controllo di velocità** (solo per i torrent presi da EasyJack): come farebbe una persona, un torrent che non riceve i metadati entro 5 minuti, o che dopo 10 minuti di prova va sotto 500 KB/s con più di 3 ore stimate, viene tolto dalla coda di Sonarr/Radarr con blocklist e cancellazione dei dati, e parte subito la ricerca di un'altra release. Mai oltre il 50%, mai se in coda o in pausa.
 - **Trimmer** (solo per i torrent presi da EasyJack): quando Sonarr/Radarr aggiungono un torrent a qBittorrent, i file non richiesti vengono impostati su "Non scaricare". Per un pack di stagione si tengono solo gli episodi mancanti o migliori di quelli su disco; a import finito le voci rimaste nella coda di Sonarr vengono rimosse.
 - **RSS simulato:** Easy Streams non ha un feed, quindi l'RSS si costruisce dagli elementi mancanti (e dagli upgrade sotto il cutoff dei custom format) di Sonarr/Radarr, con intervalli di cortesia.
@@ -70,6 +71,8 @@ Consigliato in qBittorrent: *Opzioni → Download → "Mantieni i file non selez
 | `TRIM_INTERVAL` / `TRIM_MAX_PROGRESS` | `10` / `0.5` | ogni quanti secondi controlla; oltre questa percentuale non tocca il torrent |
 | `TRIM_CLEANUP` | `1` | rimuove dalla coda di Sonarr le voci rimaste dei pack importati |
 | `TRIM_DRY_RUN` | `0` | `1` = scrive nei log cosa farebbe senza modificare nulla |
+| `EXCLUDE_FAILED_DAYS` | `7` | giorni per cui un torrent fallito non viene riproposto (`0` = disattivato) |
+| `EXCLUDE_PRESENT` | `1` | non riproporre il torrent da cui arriva il file già su disco |
 | `SPEED_CHECK` | `1` | attiva il controllo di velocità |
 | `SPEED_META_MIN` / `SPEED_GRACE_MIN` | `5` / `10` | minuti concessi per i metadati / durata della prova di velocità |
 | `SPEED_MIN_KBS` / `SPEED_MAX_ETA_H` | `500` / `3` | scartato se sotto questa velocità media **e** con più di queste ore stimate |
@@ -95,6 +98,7 @@ app/easyjack/health.py   scrape dei tracker, filtro e ordinamento
 app/easyjack/search.py   ricerche Torznab (episodio, stagione, film, testo)
 app/easyjack/rss.py      RSS simulato da Sonarr/Radarr
 app/easyjack/trimmer.py  selezione dei file in qBittorrent
+app/easyjack/history.py  esclude i torrent già falliti o già su disco
 app/easyjack/speedcheck.py  controllo di velocità (scarta e fa cercare un'altra release)
 app/easyjack/server.py   HTTP: /api, /health, /status
 tests/                   test (python -m unittest discover -s tests -t .)

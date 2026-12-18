@@ -3,7 +3,7 @@ import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from . import config, health, releases, rss, store, upstream
+from . import config, health, history, releases, rss, store, upstream
 from .clients import radarr, sonarr
 from .util import event, log, norm_imdb, to_int
 
@@ -122,6 +122,7 @@ def search(t, p):
 def _finish(rels, stats, label, t0, limit, rss_order=False, check=True):
     n_in = len(rels)
     if check:
+        rels = history.apply(rels, stats)
         rels = health.apply(rels, stats)
     for r in rels:
         r["ts"] = store.first_seen_at(r["hash"])

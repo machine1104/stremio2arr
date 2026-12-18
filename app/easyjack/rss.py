@@ -4,7 +4,7 @@ import calendar
 import threading
 import time
 
-from . import config, releases, upstream
+from . import config, history, releases, upstream
 from .clients import radarr, sonarr
 from .util import log
 
@@ -131,7 +131,7 @@ def feed(kind, stats):
                                                  single_files=config.TRIMMER)
             else:
                 rels = releases.movie_releases(st[1], c["name"], c["year"], c["imdb"], stats=stats)
-            for r in rels:
+            for r in history.apply(rels, stats):
                 if r["hash"] not in seen:
                     seen.add(r["hash"])
                     out.append(r)

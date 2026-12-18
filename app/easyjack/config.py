@@ -106,6 +106,10 @@ TRIM_MAX_PROGRESS = _float("TRIM_MAX_PROGRESS", 0.5)
 TRIM_CLEANUP = _bool("TRIM_CLEANUP", True)
 TRIM_DRY_RUN = _bool("TRIM_DRY_RUN", False)
 
+# --- never offer again a torrent (by info hash) that already failed, or whose file is already on disk
+EXCLUDE_FAILED_DAYS = _float("EXCLUDE_FAILED_DAYS", 7)   # 0 = off
+EXCLUDE_PRESENT = _bool("EXCLUDE_PRESENT", True)
+
 # --- speed check: a torrent from EasyJack that does not start or crawls is dropped (blocklist + new search)
 SPEED_CHECK = _bool("SPEED_CHECK", True)
 SPEED_META_MIN = _float("SPEED_META_MIN", 5)        # minutes allowed to get the metadata

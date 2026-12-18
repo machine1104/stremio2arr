@@ -10,7 +10,7 @@ Rules (all configurable):
 not taken again and a new search starts at once."""
 import time
 
-from . import config, store
+from . import config, history, store
 from .util import event, log
 
 _samples = {}   # hash -> (epoch, downloaded bytes) at the start of the trial
@@ -57,6 +57,7 @@ def check(app, t, recs, now=None):
     if not config.TRIM_DRY_RUN:
         app("queue/bulk?removeFromClient=true&blocklist=true&skipRedownload=false", "DELETE",
             {"ids": [r["id"] for r in recs]})
+        history.add_failed(h)
     _samples.pop(h, None)
     with store._lock:
         store.trims[h] = {"action": "scartato: " + reason, "name": t["name"], "ts": now}

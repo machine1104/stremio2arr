@@ -10,7 +10,7 @@ Torrents from other indexers are never touched."""
 import re
 import time
 
-from . import config, speedcheck, store
+from . import config, history, speedcheck, store
 from .clients import qbit, radarr, sonarr
 from .util import basename, ep_key, event, log
 
@@ -79,7 +79,10 @@ def _wanted_episodes(recs):
                    if e.get("episodeFileId") in ep_files}
     want, why = set(), {}
     for k, r in by_key.items():
-        ok, reason = _needed(r, files_by_ep)
+        if history.is_present(sonarr, r.get("downloadId") or "", k):
+            ok, reason = False, "stesso file gia su disco"
+        else:
+            ok, reason = _needed(r, files_by_ep)
         why[k] = reason
         if ok:
             want.add(k)
