@@ -1,10 +1,11 @@
+"""Funzioni di supporto."""
 import re
 import threading
 import time
 from collections import deque
 
 _log_lock = threading.Lock()
-EVENTS = deque(maxlen=300)   # recent notable events, shown on /status
+EVENTS = deque(maxlen=300)   # ultimi eventi importanti, mostrati su /status
 
 
 def log(*a):
@@ -18,7 +19,7 @@ def event(kind, **data):
 
 
 class TTLCache:
-    """Small thread-safe cache: get_or_set(key, fn, ttl_fn) caches fn()'s value (exceptions are not cached)."""
+    """Piccola cache con scadenza: get_or_set(chiave, fn, ttl_fn) conserva il valore di fn() (gli errori no)."""
 
     def __init__(self, max_items=3000):
         self._d, self._lock, self._max = {}, threading.Lock(), max_items

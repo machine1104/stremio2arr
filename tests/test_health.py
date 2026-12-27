@@ -2,7 +2,7 @@ import unittest
 from unittest import mock
 
 from tests.helpers import h
-from easyjack import config, health, store
+from ponte import config, health, store
 
 
 def rel(n):

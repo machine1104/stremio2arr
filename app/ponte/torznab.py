@@ -1,13 +1,13 @@
-"""Torznab XML."""
+"""Risposte XML del protocollo Torznab."""
 from email.utils import formatdate
 from xml.sax.saxutils import escape, quoteattr
 
-from . import __version__
+from . import NAME, __version__
 
 
 def caps():
     return ('<?xml version="1.0" encoding="UTF-8"?><caps>'
-            '<server version="%s" title="EasyJack"/>'
+            '<server version="%s" title="%s"/>'
             '<limits max="100" default="50"/>'
             '<searching>'
             '<search available="yes" supportedParams="q"/>'
@@ -19,7 +19,7 @@ def caps():
             '<category id="5000" name="TV"/><category id="5030" name="TV/SD"/>'
             '<category id="5040" name="TV/HD"/><category id="5045" name="TV/UHD"/>'
             '<category id="5070" name="TV/Anime"/>'
-            '</categories></caps>' % __version__)
+            '</categories></caps>' % (__version__, NAME))
 
 
 def feed(releases):
@@ -27,8 +27,8 @@ def feed(releases):
     out = ['<?xml version="1.0" encoding="UTF-8"?>',
            '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" '
            'xmlns:torznab="http://torznab.com/schemas/2015/feed"><channel>',
-           '<title>EasyJack</title><description>EasyJack via Easy Streams</description>'
-           '<link>http://localhost/</link>']
+           '<title>%s</title><description>Ponte Torznab per addon Stremio</description>'
+           '<link>http://localhost/</link>' % NAME]
     a = lambda n, v: '<torznab:attr name="%s" value=%s/>' % (n, quoteattr(str(v)))
     for r in releases:
         out.append("<item>")

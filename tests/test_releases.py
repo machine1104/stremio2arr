@@ -1,7 +1,7 @@
 import unittest
 
 from tests.helpers import h, stream
-from easyjack import releases
+from ponte import releases
 
 
 class PackTitle(unittest.TestCase):

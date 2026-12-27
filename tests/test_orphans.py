@@ -3,7 +3,7 @@ import unittest
 from unittest import mock
 
 from tests.helpers import h
-from easyjack import config, history, orphans, speedcheck, store, trimmer
+from ponte import config, history, orphans, speedcheck, store, trimmer
 
 T0 = 1_766_000_000
 
@@ -12,7 +12,7 @@ def iso(ts):
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(ts))
 
 
-def ev(kind, ts, ep, indexer="EasyJack (Prowlarr)", i=1):
+def ev(kind, ts, ep, indexer="stremio2arr (Prowlarr)", i=1):
     return {"id": i, "eventType": kind, "date": iso(ts), "episodeId": 100 + ep, "seriesId": 5,
             "episode": {"seasonNumber": 1, "episodeNumber": ep, "hasFile": True}, "data": {"indexer": indexer}}
 
@@ -22,7 +22,7 @@ class Find(unittest.TestCase):
         recs = [ev("grabbed", T0, 7), ev("downloadFolderImported", T0 + 600, 7), ev("grabbed", T0 + 5000, 8)]
         got = orphans.find(recs, T0 + 5002)
         self.assertEqual([r["episodeId"] for r in got], [108])
-        self.assertEqual(got[0]["indexer"], "EasyJack (Prowlarr)")
+        self.assertEqual(got[0]["indexer"], "stremio2arr (Prowlarr)")
 
     def test_normal_downloads_are_not(self):
         self.assertEqual(orphans.find([ev("grabbed", T0, 7)], T0), [])                 # never imported yet

@@ -1,5 +1,5 @@
-"""Torrent health: real seeders/peers from the trackers (UDP BEP 15 and HTTP scrape), so that only
-torrents that actually start are returned, best seeded first."""
+"""Salute dei torrent: seeders e peers reali chiesti ai tracker (UDP BEP 15 e scrape HTTP), per restituire solo
+torrent che partono davvero, dal più seminato."""
 import random
 import re
 import socket
@@ -17,7 +17,7 @@ UDP_CHUNK, HTTP_CHUNK = 74, 40
 
 
 def bdecode(data):
-    """Minimal bencode decoder (dict keys stay bytes)."""
+    """Decodificatore bencode minimo (le chiavi dei dizionari restano byte)."""
     def dec(i):
         c = data[i:i + 1]
         if c == b"i":
@@ -94,8 +94,8 @@ def _one(tracker, hashes):
 
 
 def counts(releases):
-    """{hash: (seeders, leechers)} for the releases (max over all trackers asked, cached).
-    Hashes no tracker answered for are missing from the result."""
+    """{hash: (seeders, leechers)} delle release (il massimo tra i tracker interrogati, con cache).
+    Mancano gli hash per cui nessun tracker ha risposto."""
     if not config.SCRAPE or not releases:
         return {}
     now, res, todo = time.time(), {}, {}
@@ -118,7 +118,7 @@ def counts(releases):
     t0 = time.time()
     pool = ThreadPoolExecutor(max_workers=max(1, min(config.SCRAPE_WORKERS, len(by_tracker))))
     jobs = [pool.submit(_one, t, sorted(hs)) for t, hs in by_tracker.items()]
-    done, late = wait(jobs, timeout=config.SCRAPE_BUDGET)   # slow trackers do not hold the search
+    done, late = wait(jobs, timeout=config.SCRAPE_BUDGET)   # i tracker lenti non trattengono la ricerca
     pool.shutdown(wait=False, cancel_futures=True)
     for j in done:
         for h, (se, le) in j.result().items():
@@ -137,13 +137,13 @@ def counts(releases):
 
 
 def apply(releases, stats=None):
-    """Attach seeders/peers, drop torrents that would not start, best seeded first."""
+    """Aggiunge seeders e peers, scarta i torrent che non partirebbero, ordina dal più seminato."""
     stats = stats if stats is not None else {}
     c = counts(releases)
     out = []
     for r in releases:
         v = c.get(r["hash"])
-        if v is None and r.get("seeders_hint") is not None:   # trackers silent: trust the addon's count
+        if v is None and r.get("seeders_hint") is not None:   # tracker muti: vale il conteggio dell'addon
             v = (int(r["seeders_hint"]), 0)
             stats["seed_da_addon"] = stats.get("seed_da_addon", 0) + 1
         if v is None:

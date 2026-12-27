@@ -1,4 +1,4 @@
-"""Torznab search -> Easy Streams requests -> releases (health-filtered, file maps remembered)."""
+"""Ricerca Torznab -> richieste agli addon -> release (filtrate per salute, con la mappa dei file in memoria)."""
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -19,13 +19,13 @@ def _parse_query(t, p):
     ms = re.search(r"^(.+?)\s+S(\d{1,2})$", q, re.I)
     if m:
         return "series", m.group(1).strip(), int(m.group(2)), int(m.group(3))
-    if ms:   # "Name S02" = whole season
+    if ms:   # "Nome S02" = stagione intera
         return "series", ms.group(1).strip(), int(ms.group(2)), None
     return "movie", q, None, None
 
 
 def _resolve_title(kind, q):
-    """Text query -> (imdb, name) through Cinemeta; a trailing year picks the match."""
+    """Testo -> (imdb, nome) tramite Cinemeta; l'anno in fondo sceglie il titolo giusto."""
     ym = re.search(r"\s+((?:19|20)\d{2})$", q)
     year = ym.group(1) if ym else None
     qc = q[:ym.start()] if ym else q
@@ -46,11 +46,11 @@ def _season(ident, name, season, n_eps, imdb, tmdb, stats):
 
     def fetch(e):
         path = "series/%s:%d:%d" % (ident, season, e)
-        skip = () if e <= config.ICV_IN_SEASON else ("IlCorsaroViola",)   # strict request budget there
+        skip = {a.name for a in config.ADDONS if a.season_eps and e > a.season_eps}
         try:
             return e, upstream.streams(path, skip)[0]
         except Exception as ex:
-            log("stagione: upstream fallito per", path, repr(ex))
+            log("stagione: nessuna risposta per", path, repr(ex))
             return e, []
     with ThreadPoolExecutor(max_workers=max(1, config.SEASON_WORKERS)) as pool:
         per_ep = dict(pool.map(fetch, eps))
@@ -58,7 +58,7 @@ def _season(ident, name, season, n_eps, imdb, tmdb, stats):
 
 
 def search(t, p):
-    """Returns (releases, stats)."""
+    """-> (release, statistiche)."""
     t0 = time.time()
     stats = {}
     kind, q, season, ep = _parse_query(t, p)
@@ -66,7 +66,7 @@ def search(t, p):
     limit = min(to_int(p.get("limit")) or 100, 100)
     name, label, sample = None, "", False
 
-    if not imdb and not tmdb and not q:   # empty query = RSS / connectivity test
+    if not imdb and not tmdb and not q:   # ricerca vuota = RSS o test di connessione
         cats = [int(c) for c in re.findall(r"\d+", p.get("cat") or "")]
         want_tv = t == "tvsearch" or (any(5000 <= c < 6000 for c in cats) and not any(2000 <= c < 3000 for c in cats))
         app = sonarr if want_tv else radarr
@@ -78,7 +78,7 @@ def search(t, p):
             return [], {"motivo": "ricerca vuota"}
         sample = True
         if want_tv:
-            kind, imdb, season, ep, name = "series", config.SAMPLE_SERIES_ID, 1, 1, "Game of Thrones"
+            kind, imdb, season, ep = "series", config.SAMPLE_SERIES_ID, 1, 1
         else:
             kind, imdb = "movie", config.SAMPLE_ID
     if not imdb and not tmdb:

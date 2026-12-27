@@ -3,8 +3,8 @@ import unittest
 from unittest import mock
 
 from tests.helpers import h, stream
-from easyjack import config, history, releases
-from easyjack.clients import sonarr
+from ponte import config, history, releases
+from ponte.clients import sonarr
 
 
 def imported(hh, ep, file_id, current):

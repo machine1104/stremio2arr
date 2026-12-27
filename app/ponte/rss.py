@@ -1,5 +1,5 @@
-"""Simulated RSS feed: Easy Streams has no 'latest releases' list, so the feed is built from what
-Sonarr/Radarr are still missing (and, optionally, upgrade candidates), politely and incrementally."""
+"""RSS simulato: gli addon non hanno un elenco delle ultime uscite, quindi il feed si costruisce da ciò che
+manca a Sonarr/Radarr (e, se si vuole, dai file migliorabili), poco alla volta e senza sovraccaricare nessuno."""
 import calendar
 import threading
 import time
@@ -9,8 +9,8 @@ from .clients import radarr, sonarr
 from .util import log
 
 _lock = threading.Lock()
-_checked = {}      # path -> (checked_at, streams)
-_cands = {}        # kind -> (expires, candidates)
+_checked = {}      # percorso -> (controllato il, stream)
+_cands = {}        # tipo -> (scadenza, candidati)
 
 
 def _epoch(s):
@@ -49,7 +49,7 @@ def _missing(kind):
 
 
 def _upgrades(kind):
-    """Monitored items whose file is below the profile's custom-format cutoff."""
+    """Elementi monitorati il cui file è sotto la soglia dei custom format del profilo."""
     out, now = [], time.time()
     if kind == "series":
         profs = {p["id"]: p for p in sonarr("qualityprofile")}
@@ -108,7 +108,7 @@ def _ttl(c):
 
 
 def feed(kind, stats):
-    """Releases for the RSS feed (not yet health-filtered)."""
+    """Release per il feed RSS (non ancora filtrate per salute)."""
     with _lock:
         cands = candidates(kind)
         now = time.time()
@@ -116,11 +116,11 @@ def feed(kind, stats):
         due.sort(key=lambda c: (1 if c.get("upgrade") else 0, _checked.get(c["path"], (0, None))[0]))
         for c in due[:config.RSS_MAX_FETCH]:
             try:
-                upstream.streams_cache.put(c["path"], None, 0)   # force a fresh answer
-                skip = () if config.ICV_IN_RSS else ("IlCorsaroViola",)
+                upstream.streams_cache.put(c["path"], None, 0)   # serve una risposta nuova
+                skip = {a.name for a in config.ADDONS if not a.in_rss}
                 _checked[c["path"]] = (time.time(), upstream.streams(c["path"], skip)[0])
             except Exception as e:
-                log("rss: upstream fallito per", c["path"], repr(e))
+                log("rss: nessuna risposta per", c["path"], repr(e))
         out, seen = [], set()
         for c in cands:
             st = _checked.get(c["path"])

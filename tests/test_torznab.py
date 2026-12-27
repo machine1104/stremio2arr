@@ -2,7 +2,7 @@ import unittest
 import xml.etree.ElementTree as ET
 
 from tests.helpers import h, stream
-from easyjack import releases, torznab
+from ponte import releases, torznab
 
 
 class Feed(unittest.TestCase):

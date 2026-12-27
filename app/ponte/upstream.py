@@ -1,4 +1,4 @@
-"""Easy Streams (Stremio addon protocol) and Cinemeta (titles, years, episode counts)."""
+"""Richieste agli addon (protocollo degli addon Stremio) e a Cinemeta (titoli, anni, numero di episodi)."""
 import collections
 import json
 import re
@@ -9,11 +9,11 @@ import time
 import urllib.parse
 import urllib.request
 
-from . import __version__, config
+from . import NAME, __version__, config
 from .util import TTLCache, log
 
-UA = "Mozilla/5.0 (compatible; easyjack/%s)" % __version__
-_spacing = {}       # host -> lock: polite spacing per remote server
+UA = "Mozilla/5.0 (compatible; %s/%s)" % (NAME, __version__)
+_spacing = {}       # host -> lock: una richiesta alla volta, distanziate
 _last = {}
 streams_cache = TTLCache()
 meta_cache = TTLCache()
@@ -22,7 +22,7 @@ meta_cache = TTLCache()
 def http_json(url):
     host = urllib.parse.urlparse(url).netloc
     lock = _spacing.setdefault(host, threading.Lock())
-    with lock:  # be polite with the remote servers
+    with lock:  # non sovraccaricare i server
         wait = config.MIN_INTERVAL - (time.time() - _last.get(host, 0))
         if wait > 0:
             time.sleep(wait)
@@ -33,12 +33,12 @@ def http_json(url):
 
 
 class Skipped(Exception):
-    """Source not asked (request budget used up or cooling down after a 429)."""
+    """Addon non interrogato: richieste al minuto finite, o in pausa dopo un 429."""
 
 
 _budget_lock = threading.Lock()
-_hits = collections.defaultdict(collections.deque)   # source -> timestamps of recent requests
-_cooldown = {}                                       # source -> epoch until which it is not asked
+_hits = collections.defaultdict(collections.deque)   # addon -> orari delle ultime richieste
+_cooldown = {}                                       # addon -> fino a quando non va interrogato
 
 
 def _take_budget(name, per_min):
@@ -56,51 +56,45 @@ def _take_budget(name, per_min):
         return True
 
 
-def budget_left(name):
-    """Requests still allowed to this source in the current minute (None = unlimited)."""
-    for n, _, per_min in config.SOURCES:
-        if n == name:
-            if _cooldown.get(n, 0) > time.time():
-                return 0
-            if not per_min:
-                return None
-            with _budget_lock:
-                return max(0, per_min - sum(1 for t in _hits[n] if time.time() - t <= 60))
-    return 0
-
-
-def _source_streams(name, base, path, per_min=0):
-    if not _take_budget(name, per_min):
-        raise Skipped(name)
+def _addon_streams(addon, path):
+    if not _take_budget(addon.name, addon.per_min):
+        raise Skipped(addon.name)
     try:
-        out = http_json("%s/stream/%s.json" % (base, path)).get("streams") or []
+        out = http_json("%s/stream/%s.json" % (addon.url, path)).get("streams") or []
     except urllib.error.HTTPError as e:
         if e.code == 429:
-            wait = int(e.headers.get("Retry-After") or 120)
-            _cooldown[name] = time.time() + wait + 5
-            log("fonte %s: troppe richieste (429), in pausa per %d s" % (name, wait))
+            try:
+                wait = int(e.headers.get("Retry-After") or 120)
+            except ValueError:          # Retry-After può essere anche una data
+                wait = 120
+            _cooldown[addon.name] = time.time() + wait + 5
+            log("addon %s: troppe richieste (429), in pausa per %d s" % (addon.name, wait))
         else:
-            log("fonte %s fallita per %s: %r" % (name, path, e))
+            log("addon %s fallito per %s: %r" % (addon.name, path, e))
         raise
     except Exception as e:
-        log("fonte %s fallita per %s: %r" % (name, path, e))
+        log("addon %s fallito per %s: %r" % (addon.name, path, e))
         raise
     for s in out:
-        s["_source"] = name
+        s["_source"] = addon.name
     return out
 
 
 def streams(path, skip=()):
-    """Streams for 'series/tt123:1:2' or 'movie/tt123' from every source (except those in skip), merged
-    by info hash (a torrent found by more sources keeps the first answer and lists all of them)
-    -> (list, cache_hit). An answer missing a source is cached only briefly."""
+    """Stream per 'series/tt123:1:2' o 'movie/tt123' da tutti gli addon (tranne quelli in skip), uniti per
+    info hash: un torrent trovato da più addon compare una volta sola e li elenca tutti.
+    -> (lista, presa dalla cache). Una risposta a cui manca un addon resta in cache solo per poco."""
     hit = streams_cache.get(path)
     if hit is not None:
         return hit, True
-    sources = [s for s in config.SOURCES if s[0] not in skip]
-    with ThreadPoolExecutor(max_workers=max(1, len(sources))) as pool:
-        jobs = [pool.submit(_source_streams, n, b, path, pm) for n, b, pm in sources]
-    merged, by_hash, ok, partial = [], {}, 0, len(sources) < len(config.SOURCES)
+    if not config.ADDONS:
+        raise RuntimeError("nessun addon configurato (ADDON_1_URL)")
+    addons = [a for a in config.ADDONS if a.name not in skip]
+    if not addons:
+        return [], False
+    with ThreadPoolExecutor(max_workers=len(addons)) as pool:
+        jobs = [pool.submit(_addon_streams, a, path) for a in addons]
+    merged, by_hash, ok, partial = [], {}, 0, len(addons) < len(config.ADDONS)
     for j in jobs:
         try:
             res = j.result()
@@ -120,7 +114,7 @@ def streams(path, skip=()):
                 by_hash[h] = s
             merged.append(s)
     if not ok:
-        raise RuntimeError("nessuna fonte ha risposto")
+        raise RuntimeError("nessun addon ha risposto")
     streams_cache.put(path, merged, config.EMPTY_TTL if (partial or not merged) else config.CACHE_TTL)
     return merged, False
 
@@ -132,7 +126,7 @@ def search_title(kind, q):
 
 
 def meta(kind, imdb):
-    """{"name", "year", "eps": {season: episode_count}}"""
+    """{"name", "year", "eps": {stagione: numero di episodi}}"""
     def fetch():
         m = http_json("%s/meta/%s/%s.json" % (config.CINEMETA, kind, imdb)).get("meta") or {}
         y = re.search(r"(?:19|20)\d{2}", str(m.get("year") or m.get("releaseInfo") or ""))

@@ -1,12 +1,12 @@
-"""Do not offer again what Sonarr/Radarr already tried or already have, recognised by info hash.
+"""Non riproporre ciò che Sonarr/Radarr hanno già provato o già hanno, riconosciuto dall'info hash.
 
-Sonarr compares releases by title, so the same torrent offered with another title (single episode, pack,
-another source) looks new to it. Using its own history, a release is left out when:
-- that torrent was marked as failed (by the speed check, Cleanuparr or by hand) in the last
-  EXCLUDE_FAILED_DAYS days, whichever indexer it came from;
-- the file on disk for that episode/movie is the one imported from that very torrent. Without this a file
-  whose name scores lower than the release title ("ITA" missing) is 'upgraded' to itself forever.
-If Sonarr/Radarr do not answer nothing is left out."""
+Sonarr confronta le release per titolo, quindi lo stesso torrent proposto con un altro titolo (episodio
+singolo, pack, altra fonte) gli sembra nuovo. Usando il suo storico, una release viene esclusa quando:
+- quel torrent è stato segnato come fallito (dal controllo di velocità, da un altro programma o a mano)
+  negli ultimi EXCLUDE_FAILED_DAYS giorni, da qualunque indexer arrivi;
+- il file su disco per quell'episodio o film è stato importato proprio da quel torrent. Altrimenti un file
+  con un nome dal punteggio più basso del titolo (manca "ITA") verrebbe "migliorato" con sé stesso per sempre.
+Se Sonarr/Radarr non rispondono non si esclude nulla."""
 import datetime
 import threading
 import time
@@ -17,8 +17,8 @@ from .util import ep_key, log
 
 TTL = 60
 _lock = threading.Lock()
-_cache = {}      # app name -> (expires, failed {hash: epoch}, present {(hash, key)})
-_local = {}      # hash -> epoch: dropped by us just now, maybe not in the history yet
+_cache = {}      # app -> (scadenza, falliti {hash: epoch}, presenti {(hash, chiave)})
+_local = {}      # hash -> epoch: scartati da noi poco fa, forse non ancora nello storico
 
 
 def epoch(s):
@@ -30,7 +30,7 @@ def epoch(s):
 
 
 def parse(failed_recs, imported_recs):
-    """Pure: history records -> (failed {hash: epoch}, present {(hash, 'S01E02' | 'movie')})."""
+    """Righe dello storico -> (falliti {hash: epoch}, presenti {(hash, 'S01E02' | 'movie')})."""
     failed, present = {}, set()
     for r in failed_recs:
         h = (r.get("downloadId") or "").lower()

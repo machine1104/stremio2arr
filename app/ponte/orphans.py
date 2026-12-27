@@ -1,27 +1,27 @@
-"""Orphans: downloads that Sonarr/Radarr started and then lost sight of.
+"""Orfani: download avviati da Sonarr/Radarr e poi persi di vista.
 
-Once a torrent has been imported, Sonarr considers its hash done: if it grabs the same torrent again
-(another episode of the same pack, for instance) the new download never shows up in its queue, is never
-imported and never fails. We recognise it from the history (a grab newer than the last import, nothing in
-the queue), hand its records to the trimmer and the speed check, and ask for the import when it is done.
-The state lives in Sonarr's memory: with ARR_RESTART=1 we restart it when it is idle, after which the
-download is back in its queue and everything goes the normal way; asking for the import is the fallback.
-Torrents added by hand have no grab in the history and are never touched."""
+Dopo aver importato un torrent, Sonarr considera chiuso quell'hash: se prende di nuovo lo stesso torrent (per
+esempio un altro episodio dello stesso pack) il nuovo download non compare in coda, non viene importato e non
+fallisce mai. Si riconosce dallo storico (una presa più recente dell'ultimo import, niente in coda): le sue righe
+passano al trimmer e al controllo di velocità, e a fine download si chiede l'import.
+Lo stato sta nella memoria di Sonarr: con ARR_RESTART=1 viene riavviato quando è inattivo, dopo di che il
+download torna in coda e tutto procede normalmente; chiedere l'import è il piano di riserva.
+I torrent aggiunti a mano non hanno una presa nello storico e non vengono mai toccati."""
 import time
 
 from . import config, history, store
 from .clients import qbit
 from .util import ep_key, event, log
 
-GRACE = 90          # seconds given to the queue to show a new download
-RESTART_EVERY = 600  # at most one restart per app in this time
-_restarted = {}      # app -> epoch of the last restart
-_asked = set()       # (app, hash, added_on) already restarted for: once is enough
-_hist = {}           # (app, hash) -> (expires, records)
+GRACE = 90          # secondi concessi alla coda per mostrare un nuovo download
+RESTART_EVERY = 600  # al massimo un riavvio per app in questo tempo
+_restarted = {}      # app -> ora dell'ultimo riavvio
+_asked = set()       # (app, hash, added_on) per cui si è già riavviato: basta una volta
+_hist = {}           # (app, hash) -> (scadenza, righe)
 
 
 def find(records, added_on):
-    """Pure: history records of one hash -> records of the lost grab, or []."""
+    """Righe dello storico di un hash -> righe della presa persa, o []."""
     grabs = [r for r in records if r.get("eventType") == "grabbed"]
     imports = [history.epoch(r["date"]) for r in records if r.get("eventType") == "downloadFolderImported"]
     if not grabs or not imports:
@@ -52,12 +52,12 @@ def records(app, t):
 
 
 def restart(app, t):
-    """Restart Sonarr/Radarr so that they see this download again. True when it was asked."""
+    """Riavvia Sonarr/Radarr perché rivedano questo download. True se il riavvio è stato chiesto."""
     k, now = (app.name, t["hash"].lower(), t.get("added_on")), time.time()
     if not config.ARR_RESTART or config.TRIM_DRY_RUN or k in _asked or now - _restarted.get(app.name, 0) < RESTART_EVERY:
         return False
     if any(c.get("status") in ("queued", "started") for c in app("command")):
-        return False                                   # searching, importing...: try again at the next cycle
+        return False                                   # ricerca o import in corso: si riprova al prossimo giro
     _asked.add(k)
     _restarted[app.name] = now
     log("orfano [%s] %s non lo mostra in coda: lo riavvio" % (t["name"], app.name))
@@ -77,7 +77,7 @@ def _delete(t):
 
 
 def _file_date(app, r):
-    """When the file now on disk for this episode/movie was added (0 = no file)."""
+    """Quando è stato aggiunto il file ora su disco per questo episodio o film (0 = nessun file)."""
     if app.name == "Radarr":
         f = (app("movie/%d" % r["movieId"]) or {}).get("movieFile")
     else:
@@ -87,7 +87,7 @@ def _file_date(app, r):
 
 
 def redundant(app, t, recs):
-    """The lost download is for files already on disk from this same torrent: just remove it."""
+    """Il download perso riguarda file già su disco presi da questo stesso torrent: basta toglierlo."""
     if not all(history.is_present(app, t["hash"], _key(r)) for r in recs):
         return False
     log("orfano [%s] stesso file gia su disco: rimosso" % t["name"])
@@ -97,7 +97,7 @@ def redundant(app, t, recs):
 
 
 def adopt(app, t, recs, is_video):
-    """Finished: ask for the import of every wanted file, then remove the torrent once it is on disk."""
+    """Finito: chiede l'import di ogni file voluto, poi toglie il torrent quando il file è su disco."""
     h, now = t["hash"].lower(), time.time()
     if (t.get("progress") or 0) < 1 or not t["state"].lower().startswith(("stopped", "paused")):
         return

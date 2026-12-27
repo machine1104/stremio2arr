@@ -1,33 +1,32 @@
-"""Speed check: behave like a person - if a torrent does not start, crawls or gets stuck, drop it and
-let Sonarr/Radarr pick another release.
+"""Controllo di velocità, come farebbe una persona: se un torrent non parte, si trascina o si blocca lo scarta e
+lascia che Sonarr/Radarr scelgano un'altra release.
 
-Rules (all configurable):
-- no metadata (file list) after SPEED_META_MIN minutes of trying                     -> dropped;
-- no real progress for SPEED_STALL_MIN minutes, at any point of the download         -> dropped;
-- in a window of SPEED_GRACE_MIN minutes, average speed below SPEED_MIN_KBS with more than
-  SPEED_MAX_ETA_H hours left (only before SPEED_MAX_PROGRESS)                        -> dropped.
-Only time spent really trying counts: not while queued, paused, or with no connection.
-'Dropped' = data removed and release blocklisted, so a new search starts at once. After
-EXCLUDE_FAILED_DAYS the blocklist entry is lifted (at most MAX_RETRIES times): the best version may be
-alive again by then."""
+Regole (tutte configurabili):
+- nessun metadato (elenco dei file) dopo SPEED_META_MIN minuti di tentativi                    -> scartato;
+- nessun progresso reale per SPEED_STALL_MIN minuti, a qualsiasi punto del download            -> scartato;
+- in una prova di SPEED_GRACE_MIN minuti, velocità media sotto SPEED_MIN_KBS con più di SPEED_MAX_ETA_H ore
+  rimaste (solo prima di SPEED_MAX_PROGRESS)                                                   -> scartato.
+Conta solo il tempo passato davvero a provare: non in coda, in pausa o senza connessione.
+Scartato = dati rimossi e release in blocklist, quindi parte subito una nuova ricerca. Dopo EXCLUDE_FAILED_DAYS
+la voce viene tolta dalla blocklist (al massimo MAX_RETRIES volte): la versione migliore potrebbe essere tornata viva."""
 import time
 
 from . import config, history, store
 from .clients import qbit
 from .util import event, log
 
-_samples = {}     # hash -> ("meta", since) or ("data", window start, bytes then, last progress, bytes then)
-MIN_STEP = 1 << 20        # less than 1 MB is not progress
+_samples = {}     # hash -> ("meta", da quando) o ("data", inizio prova, byte allora, ultimo progresso, byte allora)
+MIN_STEP = 1 << 20        # meno di 1 MB non è un progresso
 MAX_RETRIES = 2
 
 ACTIVE = ("downloading", "stalleddl", "metadl", "forceddl", "forcedmetadl")
 
 
 def verdict(t, sample, now):
-    """Pure decision -> (drop: bool, reason, new_sample)."""
+    """Decisione -> (scartare: bool, motivo, nuovo campione)."""
     state = (t.get("state") or "").lower()
     if state not in ACTIVE:
-        return False, None, None                       # queued, paused, checking, finished
+        return False, None, None                       # in coda, in pausa, in verifica, finito
     if state in ("metadl", "forcedmetadl") or not t.get("size"):
         if not sample or sample[0] != "meta":
             sample = ("meta", now)
@@ -53,17 +52,17 @@ def verdict(t, sample, now):
             and eta > config.SPEED_MAX_ETA_H * 3600:
         return True, "troppo lento: %.0f KB/s in %d min, tempo stimato %s" % (
             speed / 1024, elapsed // 60, ("%.1f h" % (eta / 3600)) if eta != float("inf") else "infinito"), None
-    return False, None, ("data", now, got, moved, moved_b)      # passed: a new window starts
+    return False, None, ("data", now, got, moved, moved_b)      # superata: parte una nuova prova
 
 
 def online():
-    """False when qBittorrent itself has no connection: then no torrent is to blame."""
+    """False quando è qBittorrent a non avere connessione: allora la colpa non è del torrent."""
     info = qbit("transfer/info")
     return info.get("connection_status") != "disconnected"
 
 
 def check(app, t, recs, now=None, orphan=False):
-    """recs: queue records, or for an orphan (see orphans.py) its history records."""
+    """recs: righe della coda o, per un orfano (vedi orphans.py), quelle dello storico."""
     now = now or time.time()
     h = t["hash"].lower()
     drop, reason, sample = verdict(t, _samples.get(h), now)
@@ -94,7 +93,7 @@ def check(app, t, recs, now=None, orphan=False):
 
 
 def second_chances(app, now=None):
-    """Lift the blocklist entries made by our own drops once they are EXCLUDE_FAILED_DAYS old."""
+    """Toglie dalla blocklist le voci create dai nostri scarti dopo EXCLUDE_FAILED_DAYS giorni."""
     now = now or time.time()
     if not config.EXCLUDE_FAILED_DAYS or config.TRIM_DRY_RUN:
         return 0

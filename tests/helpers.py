@@ -4,6 +4,7 @@ import tempfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "app"))
 os.environ.setdefault("STATE_FILE", os.path.join(tempfile.mkdtemp(), "state.json"))
+os.environ["AUDIO_LANG"] = "it"
 
 FLAG_IT, FLAG_GB = "\U0001F1EE\U0001F1F9", "\U0001F1EC\U0001F1E7"
 
@@ -17,3 +18,8 @@ def stream(h, filename, idx=0, size=1 << 30, ita=True, trackers=("udp://tracker.
 
 def h(n):
     return ("%040x" % n)
+
+
+def addon(name, per_min=0, season_eps=0, in_rss=True, audio_flags=True):
+    from ponte import config
+    return config.Addon(name, "http://%s.example" % name.lower(), per_min, season_eps, in_rss, audio_flags)

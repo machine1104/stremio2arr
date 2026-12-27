@@ -1,4 +1,4 @@
-"""Sonarr / Radarr / qBittorrent API clients."""
+"""Accesso alle API di Sonarr, Radarr e qBittorrent."""
 import json
 import urllib.error
 import urllib.parse

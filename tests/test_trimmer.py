@@ -1,7 +1,7 @@
 from tests import helpers  # noqa: F401  (sets sys.path)
 import unittest
 
-from easyjack import trimmer
+from ponte import trimmer
 
 
 def files(*names):

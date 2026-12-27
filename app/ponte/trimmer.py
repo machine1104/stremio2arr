@@ -1,12 +1,11 @@
-"""Trimmer: for torrents grabbed from EasyJack, make qBittorrent download only the file(s) Sonarr or
-Radarr asked for - like Stremio, which plays one file of a season pack without downloading the rest.
+"""Trimmer: per i torrent presi da questo indexer fa scaricare a qBittorrent solo i file chiesti da Sonarr/Radarr,
+come Stremio, che riproduce un file di un pack senza scaricare il resto.
 
-EasyJack remembers, for every torrent it returns, which file holds which episode (Easy Streams says so).
-When Sonarr/Radarr add one of those torrents to qBittorrent, every other video file is set to
-'do not download'. For a multi-episode release (season search) only the episodes Sonarr still needs
-are kept (missing, or better than the file on disk); when those are imported, the queue entries of
-the skipped ones are removed, otherwise the download would wait for them forever.
-Torrents from other indexers are never trimmed."""
+Per ogni torrent restituito si ricorda quale file contiene quale episodio (lo dice l'addon). Quando
+Sonarr/Radarr aggiungono quel torrent a qBittorrent, gli altri file video vengono impostati su "Non scaricare".
+Per una release con più episodi (ricerca di stagione) si tengono solo quelli che servono ancora a Sonarr (mancanti
+o migliori del file su disco); quando sono importati, le voci dei file saltati vengono tolte dalla coda,
+altrimenti il download li aspetterebbe per sempre. I torrent degli altri indexer non vengono mai ridotti."""
 import re
 import time
 
@@ -24,8 +23,8 @@ def _stem(name):
 
 
 def decide(files, keep_names, mapped_names, multi):
-    """Pure decision. files: qBittorrent file list; keep_names / mapped_names: lower-case base names.
-    Returns (keep, skip) lists of file indexes; keep is empty when nothing matched (do not touch)."""
+    """Decisione. files: elenco dei file di qBittorrent; keep_names / mapped_names: nomi file in minuscolo.
+    -> (da tenere, da saltare), indici dei file; vuoti se non corrisponde nulla (non toccare)."""
     keep, skip, kept_stems = [], [], []
     for i, f in enumerate(files):
         idx, name = f.get("index", i), f["name"]
@@ -36,7 +35,7 @@ def decide(files, keep_names, mapped_names, multi):
             keep.append(idx)
             kept_stems.append(_stem(name))
         elif multi and bn not in mapped_names and not SAMPLE.search(name):
-            keep.append(idx)            # unknown file in a pack: keep, to be safe
+            keep.append(idx)            # file sconosciuto in un pack: per sicurezza si tiene
             kept_stems.append(_stem(name))
         else:
             skip.append(idx)
@@ -51,7 +50,7 @@ def decide(files, keep_names, mapped_names, multi):
 
 
 def _needed(rec, files_by_ep):
-    """Does Sonarr need this episode of a multi-episode release?"""
+    """A Sonarr serve questo episodio di una release con più episodi?"""
     if not rec.get("episodeHasFile"):
         return True, "mancante"
     cur = files_by_ep.get(rec["episodeId"])
@@ -134,7 +133,7 @@ def _trim(app, t, recs, info, again=False):
 
 
 def _cleanup(app, t, recs, st):
-    """Multi-episode release finished and every kept episode imported: remove the leftover queue entries."""
+    """Release con più episodi finita e importata: toglie dalla coda le voci rimaste."""
     if t["progress"] < 1 or not t["state"].lower().startswith(("stopped", "paused")):
         return False
     hist = app("history?pageSize=500&eventType=3&downloadId=" + t["hash"].upper())
@@ -168,7 +167,7 @@ _next_chances = [0.0]
 
 def _handle(app, t, recs, orphan, online):
     h = t["hash"].lower()
-    ours = config.INDEXER_MATCH in (recs[0].get("indexer") or "").lower()
+    ours = any(n in (recs[0].get("indexer") or "").lower() for n in config.INDEXER_NAMES)
     if not recs[0].get("indexer") or not (ours or config.SPEED_ALL_INDEXERS):
         return
     if orphan and (orphans.redundant(app, t, recs) or orphans.restart(app, t)):
@@ -177,7 +176,7 @@ def _handle(app, t, recs, orphan, online):
         return
     if ours and config.TRIMMER and h in store.files:
         st = store.trims.get(h)
-        # a decision belongs to one download: the same torrent may come back for another episode
+        # una decisione vale per un download: lo stesso torrent può tornare per un altro episodio
         if st and st.get("added") != t.get("added_on"):
             st = None
         more = st and st.get("action") == "trimmed" and not set(_episodes(recs)) <= set(st.get("eps") or _episodes(recs))

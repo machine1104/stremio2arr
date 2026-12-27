@@ -3,7 +3,7 @@ import unittest
 from unittest import mock
 
 from tests import helpers  # noqa: F401
-from easyjack import config, speedcheck, store
+from ponte import config, speedcheck, store
 
 GB = 1 << 30
 NOW = 1_000_000.0

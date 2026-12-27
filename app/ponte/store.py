@@ -1,5 +1,5 @@
-"""Persistent state (one JSON file): when a torrent was first seen, which file of a torrent holds
-which episode/movie (used by the trimmer), tracker scrape results and trimmer decisions."""
+"""Stato persistente (un file JSON): quando un torrent è stato visto la prima volta, quale suo file contiene
+quale episodio o film (serve al trimmer), risposte dei tracker e decisioni prese."""
 import json
 import os
 import threading
@@ -12,10 +12,10 @@ _lock = threading.RLock()
 _dirty = [False]
 first_seen = {}   # hash -> epoch
 files = {}        # hash -> {"kind": "series"|"movie", "map": {"S01E07"|"movie": filename}, "ts": epoch}
-scrape = {}       # hash -> [expires, seeders|None, leechers|None]
-trims = {}        # hash -> trimmer decision
-drops = {}        # hash -> {"app", "ts", "n": times dropped by the speed check, "lifted"}
-adopted = {}      # hash -> import asked for a download Sonarr/Radarr lost sight of
+scrape = {}       # hash -> [scadenza, seeders|None, leechers|None]
+trims = {}        # hash -> decisione del trimmer
+drops = {}        # hash -> {"app", "ts", "n": volte in cui è stato scartato, "lifted"}
+adopted = {}      # hash -> import chiesto per un download perso di vista da Sonarr/Radarr
 
 
 def load():
@@ -76,7 +76,7 @@ def save(force=False):
 
 
 def remember_files(h, kind, mapping):
-    """mapping: {"S01E07": "file name.mkv"} or {"movie": "file name.mkv"}."""
+    """mapping: {"S01E07": "nome file.mkv"} o {"movie": "nome file.mkv"}."""
     if not mapping:
         return
     with _lock:
