@@ -112,7 +112,7 @@ Si scrivono nel file `.env`. Bastano `API_KEY` e `ADDON_1_URL`; per RSS simulato
 | `SEASON_SEARCH` / `SEASON_WORKERS` / `SEASON_MAX_EPS` | `1` / `4` / `40` | ricerca di una stagione intera |
 | `EXCLUDE_FAILED_DAYS` | `7` | giorni per cui un torrent fallito non viene riproposto (`0` = disattivato) |
 | `EXCLUDE_PRESENT` | `1` | non riproporre il torrent da cui arriva il file già su disco |
-| `EMPTY_SAMPLE` | `1` | risposta alla ricerca vuota senza Sonarr/Radarr: `1` = un titolo di esempio (serve al test di Prowlarr), `0` = nessun risultato |
+| `EMPTY_SAMPLE` | `1` | quando non c'è nulla da proporre nell'RSS: `1` = un titolo di esempio, `0` = nessun risultato. Con `0` il test di Sonarr/Radarr fallisce se non manca nulla, e l'indexer resta escluso per qualche minuto |
 
 ### Sonarr, Radarr e RSS simulato
 

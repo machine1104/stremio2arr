@@ -57,6 +57,29 @@ def _season(ident, name, season, n_eps, imdb, tmdb, stats):
     return releases.season_releases(per_ep, name, season, imdb, tmdb, stats)
 
 
+def _sample(want_tv, t0, rss_feed=False):
+    """Risposta di esempio per i test di connessione. Nel feed RSS passa dai controlli di sempre, perché chi ha
+    proprio quel titolo in libreria potrebbe scaricarla, e un errore degli addon non deve far fallire il feed."""
+    kind, imdb = ("series", config.SAMPLE_SERIES_ID) if want_tv else ("movie", config.SAMPLE_ID)
+    stats = {}
+    try:
+        meta = upstream.meta(kind, imdb)
+        path = "series/%s:1:1" % imdb if want_tv else "movie/" + imdb
+        skip = {a.name for a in config.ADDONS if not a.in_rss} if rss_feed else ()
+        streams = upstream.streams(path, skip)[0]
+    except Exception as e:
+        if not rss_feed:
+            raise
+        log("titolo di esempio non disponibile:", repr(e))
+        return [], {"motivo": "niente da cercare"}
+    if want_tv:
+        rels = releases.episode_releases(streams, meta["name"], 1, 1, imdb, stats=stats, single_files=config.TRIMMER,
+                                         n_eps=meta["eps"].get(1))
+    else:
+        rels = releases.movie_releases(streams, meta["name"], meta["year"], imdb, stats=stats)
+    return _finish(rels if rss_feed else rels[:10], stats, "titolo di esempio", t0, 10, check=rss_feed)
+
+
 def search(t, p):
     """-> (release, statistiche)."""
     t0 = time.time()
@@ -64,7 +87,7 @@ def search(t, p):
     kind, q, season, ep = _parse_query(t, p)
     imdb, tmdb = norm_imdb(p.get("imdbid")), (p.get("tmdbid") or "").strip() or None
     limit = min(to_int(p.get("limit")) or 100, 100)
-    name, label, sample = None, "", False
+    name, label = None, ""
 
     if not imdb and not tmdb and not q:   # ricerca vuota = RSS o test di connessione
         cats = [int(c) for c in re.findall(r"\d+", p.get("cat") or "")]
@@ -73,14 +96,13 @@ def search(t, p):
         if config.RSS_SIMULATE and app.enabled:
             rels = rss.feed("series" if want_tv else "movie", stats)
             label = "rss " + ("serie" if want_tv else "film")
-            return _finish(rels, stats, label, t0, limit, rss_order=True)
+            out = _finish(rels, stats, label, t0, limit, rss_order=True)
+            # non manca nulla: è una risposta giusta, ma il test di Sonarr/Radarr (che parte anche quando si salva
+            # l'indexer) la prende per un guasto e lo esclude per un po'. Un titolo di esempio lo fa passare.
+            return out if out[0] or not config.EMPTY_SAMPLE else _sample(want_tv, t0, rss_feed=True)
         if not config.EMPTY_SAMPLE:
             return [], {"motivo": "ricerca vuota"}
-        sample = True
-        if want_tv:
-            kind, imdb, season, ep = "series", config.SAMPLE_SERIES_ID, 1, 1
-        else:
-            kind, imdb = "movie", config.SAMPLE_ID
+        return _sample(want_tv, t0)
     if not imdb and not tmdb:
         imdb, name = _resolve_title(kind, q)
         if not imdb:
@@ -114,8 +136,6 @@ def search(t, p):
         streams, hit = upstream.streams("movie/%s" % ident)
         stats["cache"] = hit
         rels = releases.movie_releases(streams, name, meta.get("year"), imdb_tt, tmdb, stats)
-    if sample:
-        return _finish(rels[:10], stats, "test di connessione", t0, 10, check=False)
     return _finish(rels, stats, label, t0, limit)
 
 
